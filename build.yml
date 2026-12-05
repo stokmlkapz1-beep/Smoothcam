@@ -1,0 +1,352 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Tulis project
+        run: |
+          mkdir -p /tmp/p && cd /tmp/p
+          cat > settings.gradle.kts <<'EOF_0'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "SmoothCam"
+          include(":app")
+          EOF_0
+          cat > build.gradle.kts <<'EOF_1'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF_1
+          cat > gradle.properties <<'EOF_2'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2g
+          EOF_2
+          mkdir -p app
+          cat > app/build.gradle.kts <<'EOF_3'
+          plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+          android {
+              namespace = "com.smoothcam"
+              compileSdk = 34
+              defaultConfig { applicationId = "com.smoothcam"; minSdk = 24; targetSdk = 34; versionCode = 1; versionName = "1.0" }
+              compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+              kotlinOptions { jvmTarget = "17" }
+          }
+          dependencies {
+              val cx = "1.3.4"
+              implementation("androidx.camera:camera-core:$cx")
+              implementation("androidx.camera:camera-camera2:$cx")
+              implementation("androidx.camera:camera-lifecycle:$cx")
+              implementation("androidx.camera:camera-video:$cx")
+              implementation("androidx.camera:camera-view:$cx")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("androidx.core:core-ktx:1.13.1")
+          }
+          EOF_3
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'EOF_4'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-feature android:name="android.hardware.camera.any" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+              <application android:label="SmoothCam" android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF_4
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/shutter_photo.xml <<'EOF_5'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#FFFFFF" /><stroke android:width="4dp" android:color="#66FFFFFF" />
+          </shape>
+          EOF_5
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/shutter_rec.xml <<'EOF_6'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#FF3B30" /><stroke android:width="4dp" android:color="#66FFFFFF" />
+          </shape>
+          EOF_6
+          mkdir -p app/src/main/res/layout
+          cat > app/src/main/res/layout/activity_main.xml <<'EOF_7'
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
+
+              <androidx.camera.view.PreviewView android:id="@+id/preview"
+                  android:layout_width="match_parent" android:layout_height="match_parent" />
+
+              <View android:id="@+id/screenFlash" android:layout_width="match_parent"
+                  android:layout_height="match_parent" android:background="#FFFFFF" android:alpha="0" />
+
+              <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:layout_gravity="top" android:orientation="horizontal" android:padding="20dp">
+                  <TextView android:id="@+id/btnFlash" android:layout_width="0dp" android:layout_height="wrap_content"
+                      android:layout_weight="1" android:text="⚡ AUTO" android:textColor="#FFFFFF" android:textSize="16sp" />
+                  <TextView android:id="@+id/btnFlip" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                      android:text="⟲ Balik" android:textColor="#FFFFFF" android:textSize="16sp" />
+              </LinearLayout>
+
+              <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                  android:layout_gravity="bottom" android:orientation="vertical" android:gravity="center_horizontal"
+                  android:paddingBottom="36dp">
+                  <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                      <TextView android:id="@+id/tabPhoto" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                          android:text="FOTO" android:textColor="#FFD60A" android:textStyle="bold" android:padding="14dp" />
+                      <TextView android:id="@+id/tabVideo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                          android:text="VIDEO" android:textColor="#FFFFFF" android:textStyle="bold" android:padding="14dp" android:alpha="0.6" />
+                  </LinearLayout>
+                  <View android:id="@+id/btnShutter" android:layout_width="76dp" android:layout_height="76dp"
+                      android:layout_marginTop="8dp" android:background="@drawable/shutter_photo" />
+              </LinearLayout>
+          </FrameLayout>
+          EOF_7
+          mkdir -p app/src/main/java/com/smoothcam
+          cat > app/src/main/java/com/smoothcam/MainActivity.kt <<'EOF_8'
+          package com.smoothcam
+
+          import android.Manifest
+          import android.annotation.SuppressLint
+          import android.content.ContentValues
+          import android.content.pm.PackageManager
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.Handler
+          import android.os.Looper
+          import android.provider.MediaStore
+          import android.view.GestureDetector
+          import android.view.MotionEvent
+          import android.view.ScaleGestureDetector
+          import android.view.View
+          import android.widget.TextView
+          import android.widget.Toast
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.camera.core.*
+          import androidx.camera.lifecycle.ProcessCameraProvider
+          import androidx.camera.video.*
+          import androidx.camera.view.PreviewView
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+          import java.util.concurrent.Executors
+          import kotlin.math.abs
+
+          class MainActivity : AppCompatActivity() {
+              private enum class Flash(val label: String) { AUTO("⚡ AUTO"), ON("⚡ ON"), OFF("⚡ OFF") }
+
+              private lateinit var preview: PreviewView
+              private lateinit var screenFlash: View
+              private lateinit var btnShutter: View
+              private lateinit var btnFlash: TextView
+              private lateinit var tabPhoto: TextView
+              private lateinit var tabVideo: TextView
+
+              private val main = Handler(Looper.getMainLooper())
+              private val analysisExec = Executors.newSingleThreadExecutor()
+              private var provider: ProcessCameraProvider? = null
+              private var camera: Camera? = null
+              private var imageCapture: ImageCapture? = null
+              private var videoCapture: VideoCapture<Recorder>? = null
+              private var recording: Recording? = null
+              private var front = false
+              private var videoMode = false
+              private var busy = false
+              private var flash = Flash.AUTO
+              @Volatile private var luma = 128.0   // kecerahan rata-rata preview (0..255)
+
+              override fun onCreate(s: Bundle?) {
+                  super.onCreate(s)
+                  setContentView(R.layout.activity_main)
+                  preview = findViewById(R.id.preview)
+                  screenFlash = findViewById(R.id.screenFlash)
+                  btnShutter = findViewById(R.id.btnShutter)
+                  btnFlash = findViewById(R.id.btnFlash)
+                  tabPhoto = findViewById(R.id.tabPhoto)
+                  tabVideo = findViewById(R.id.tabVideo)
+
+                  btnFlash.setOnClickListener {
+                      flash = Flash.values()[(flash.ordinal + 1) % 3]
+                      btnFlash.text = flash.label
+                  }
+                  findViewById<View>(R.id.btnFlip).setOnClickListener { if (recording == null) { front = !front; bind() } }
+                  btnShutter.setOnClickListener { bounce(); if (videoMode) toggleRecord() else shoot() }
+                  tabPhoto.setOnClickListener { setMode(false) }
+                  tabVideo.setOnClickListener { setMode(true) }
+                  setupGestures()
+
+                  val need = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                  if (Build.VERSION.SDK_INT <= 28) need += Manifest.permission.WRITE_EXTERNAL_STORAGE
+                  if (need.all { granted(it) }) start() else ActivityCompat.requestPermissions(this, need.toTypedArray(), 1)
+              }
+
+              override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
+                  super.onRequestPermissionsResult(c, p, r)
+                  if (granted(Manifest.permission.CAMERA)) start()
+                  else { Toast.makeText(this, "Izin kamera diperlukan", Toast.LENGTH_LONG).show(); finish() }
+              }
+
+              private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+              private fun start() {
+                  ProcessCameraProvider.getInstance(this).also { f ->
+                      f.addListener({ provider = f.get(); bind() }, ContextCompat.getMainExecutor(this))
+                  }
+              }
+
+              // ---------- Kamera ----------
+              private fun bind() {
+                  val p = provider ?: return
+                  p.unbindAll()
+                  val sel = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                  val pv = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
+                  camera = if (!videoMode) {
+                      imageCapture = ImageCapture.Builder()
+                          .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                          .setFlashMode(ImageCapture.FLASH_MODE_OFF).build()
+                      val an = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                      an.setAnalyzer(analysisExec) { img ->
+                          val b = img.planes[0].buffer
+                          var sum = 0L; var n = 0; var i = 0
+                          while (i < b.limit()) { sum += b.get(i).toInt() and 0xFF; n++; i += 64 }
+                          if (n > 0) luma = sum.toDouble() / n
+                          img.close()
+                      }
+                      p.bindToLifecycle(this, sel, pv, imageCapture!!, an)
+                  } else {
+                      videoCapture = VideoCapture.withOutput(
+                          Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HIGHEST)).build())
+                      p.bindToLifecycle(this, sel, pv, videoCapture!!)
+                  }
+              }
+
+              // ---------- Foto + flash otomatis yang halus ----------
+              // Lampu dinyalakan dulu (pre-flash), exposure/fokus menyesuaikan, baru jepret.
+              // Hasilnya tidak ada kedip kasar & foto tidak gelap/over.
+              private fun shoot() {
+                  val ic = imageCapture ?: return
+                  if (busy) return
+                  busy = true
+                  val need = when (flash) { Flash.ON -> true; Flash.OFF -> false; Flash.AUTO -> luma < 55 }
+                  val useTorch = need && !front && camera?.cameraInfo?.hasFlashUnit() == true
+                  val useScreen = need && front
+                  var wait = 0L
+                  if (useTorch) { camera?.cameraControl?.enableTorch(true); wait = 450 }
+                  if (useScreen) {
+                      window.attributes = window.attributes.apply { screenBrightness = 1f }
+                      screenFlash.animate().alpha(1f).setDuration(180).start(); wait = 380
+                  }
+                  main.postDelayed({ capture(ic) }, wait)
+              }
+
+              private fun capture(ic: ImageCapture) {
+                  val cv = ContentValues().apply {
+                      put(MediaStore.MediaColumns.DISPLAY_NAME, "IMG_${System.currentTimeMillis()}")
+                      put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                      if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/SmoothCam")
+                  }
+                  val o = ImageCapture.OutputFileOptions.Builder(contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv).build()
+                  ic.takePicture(o, ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageSavedCallback {
+                      override fun onImageSaved(r: ImageCapture.OutputFileResults) { endFlash(); toast("Foto tersimpan") }
+                      override fun onError(e: ImageCaptureException) { endFlash(); toast("Gagal: ${e.message}") }
+                  })
+              }
+
+              private fun endFlash() {
+                  camera?.cameraControl?.enableTorch(false)
+                  screenFlash.animate().alpha(0f).setDuration(250).start()
+                  window.attributes = window.attributes.apply { screenBrightness = -1f }
+                  busy = false
+              }
+
+              // ---------- Video ----------
+              @SuppressLint("MissingPermission")
+              private fun toggleRecord() {
+                  val vc = videoCapture ?: return
+                  if (recording != null) { recording?.stop(); return }
+                  val cv = ContentValues().apply {
+                      put(MediaStore.MediaColumns.DISPLAY_NAME, "VID_${System.currentTimeMillis()}")
+                      if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/SmoothCam")
+                  }
+                  val out = MediaStoreOutputOptions.Builder(contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+                      .setContentValues(cv).build()
+                  var pr = vc.output.prepareRecording(this, out)
+                  if (granted(Manifest.permission.RECORD_AUDIO)) pr = pr.withAudioEnabled()
+                  if (flash == Flash.ON && !front) camera?.cameraControl?.enableTorch(true)
+                  btnShutter.setBackgroundResource(R.drawable.shutter_rec)
+                  recording = pr.start(ContextCompat.getMainExecutor(this)) { e ->
+                      if (e is VideoRecordEvent.Finalize) {
+                          recording = null
+                          camera?.cameraControl?.enableTorch(false)
+                          btnShutter.setBackgroundResource(R.drawable.shutter_photo)
+                          toast(if (e.hasError()) "Video gagal" else "Video tersimpan")
+                      }
+                  }
+              }
+
+              // ---------- Gestur: geser ganti mode, cubit zoom, ketuk fokus ----------
+              @SuppressLint("ClickableViewAccessibility")
+              private fun setupGestures() {
+                  val scale = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                      override fun onScale(d: ScaleGestureDetector): Boolean {
+                          val z = camera?.cameraInfo?.zoomState?.value ?: return true
+                          val r = (z.zoomRatio * d.scaleFactor).coerceIn(z.minZoomRatio, z.maxZoomRatio)
+                          camera?.cameraControl?.setZoomRatio(r)
+                          return true
+                      }
+                  })
+                  val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+                      override fun onDown(e: MotionEvent) = true
+                      override fun onSingleTapUp(e: MotionEvent): Boolean {
+                          val pt = preview.meteringPointFactory.createPoint(e.x, e.y)
+                          camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(pt).build())
+                          return true
+                      }
+                      override fun onFling(a: MotionEvent?, b: MotionEvent, vx: Float, vy: Float): Boolean {
+                          if (abs(vx) > abs(vy) && abs(vx) > 800) setMode(vx < 0)
+                          return true
+                      }
+                  })
+                  preview.setOnTouchListener { _, e -> scale.onTouchEvent(e); if (!scale.isInProgress) gd.onTouchEvent(e); true }
+              }
+
+              private fun setMode(video: Boolean) {
+                  if (video == videoMode || recording != null || busy) return
+                  videoMode = video
+                  tabPhoto.animate().alpha(if (video) 0.6f else 1f).setDuration(200).start()
+                  tabVideo.animate().alpha(if (video) 1f else 0.6f).setDuration(200).start()
+                  tabPhoto.setTextColor(if (video) 0xFFFFFFFF.toInt() else 0xFFFFD60A.toInt())
+                  tabVideo.setTextColor(if (video) 0xFFFFD60A.toInt() else 0xFFFFFFFF.toInt())
+                  bind()
+              }
+
+              private fun bounce() {
+                  btnShutter.animate().scaleX(0.88f).scaleY(0.88f).setDuration(70).withEndAction {
+                      btnShutter.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                  }.start()
+              }
+
+              private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+          }
+          EOF_8
+      - name: Build
+        working-directory: /tmp/p
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmoothCam-APK
+          path: /tmp/p/app/build/outputs/apk/debug/app-debug.apk
